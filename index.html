@@ -24,6 +24,7 @@ article.inline{padding:13px 18px;margin:9px 0}
 #accountBtn{font-size:14px;color:var(--teal)}
 @media(max-width:1000px){.bar{gap:6px;flex-wrap:wrap}nav{order:3;width:100%;justify-content:space-between}}
 @media(max-width:570px){.bar #save{order:4;width:100%;text-align:right}.bar #accountBtn{margin-left:auto;padding:6px}.bar .primary{font-size:13px;padding:6px}.bar .logo{font-size:16px;gap:5px}}
+#desk{border:1px solid var(--line);width:min(92vw,650px);max-height:88dvh;overflow:auto;background:#fffefa;color:inherit;border-radius:14px;padding:20px}#desk::backdrop{background:#163c4280}#desk .paper{padding:10px 12px}#deskState{color:var(--teal)}#desk .review{white-space:pre-wrap}#desk button:disabled{opacity:.6;cursor:default}
 </style>
 <header><div class=bar><div class=logo><i>潮</i>潮見通信</div><nav id=nav></nav><span class=push id=save></span><button id="accountBtn">Google 登录</button><button class=primary onclick="downloadData('answers')">导出答案 ↓</button></div></header>
 <main id=app></main><input type=file accept=".json,application/json" id=file hidden><div hidden id=msg role=status></div>
@@ -52,7 +53,8 @@ function show(v=0,i=-1){
 }
 function home(){
 let total=items.length,mins=S.reduce((a,s)=>a+s.min,0),next=items.find(q=>q.i===book.pos&&!done(q))||items.find(q=>!done(q))
-return '<div class=hero>'+$('coast').innerHTML+'<div class=eyebrow>'+esc(W.id)+'　 /　日本語練習帳</div><h1>'+esc(W.name)+'</h1><p>'+S.length+' 节　·　'+total+' 题　·　约 '+Math.floor(mins/60)+' 小时 '+mins%60+' 分钟</p><button class=primary onclick="resume(\''+(next?.id||items[0].id)+'\')">'+(count()?next?'继续练习':'查看作答':'开始练习')+'　→</button></div><div class=tools><b>练习目录</b><small class=push>已答 '+count()+' / '+total+'　·　可任选一节</small></div>'+
+return '<div class=hero>'+$('coast').innerHTML+'<div class=eyebrow>'+esc(W.id)+'　 /　日本語練習帳</div><h1>'+esc(W.name)+'</h1><p>'+S.length+' 节　·　'+total+' 题　·　约 '+Math.floor(mins/60)+' 小时 '+mins%60+' 分钟</p><button class=primary onclick="resume(\''+(next?.id||items[0].id)+'\')">'+(count()?next?'继续练习':'查看作答':'开始练习')+'　→</button></div><div class=tools><b>练习目录</b><button onclick="desk.open()">提交与批改</button><small class=push>已答 '+count()+' / '+total+'　·　可任选一节</small></div>'+
+(book.report?'<details class=info><summary>本周批改总结 · '+esc(String(book.report.submissionId).slice(-6))+'</summary><p>'+esc(book.report.summary)+'</p></details>':'')+
 (W.id==='W01'?[[0,8,'基础篇'],[8,11,'生活、文化与听力'],[11,12,'物语篇']]:[[0,S.length,'全部章节']]).map(([a,b,title])=>'<div class="group flex"><h3>'+title+'</h3><small>'+S.slice(a,b).reduce((z,s)=>z+s.qs.length,0)+' 题</small></div><div class=grid>'+S.slice(a,b).map((s,n)=>{let i=n+a;return '<button class=tile onclick="show(0,'+i+')"><span class=num>'+String(i+1).padStart(2,'0')+'</span><span><b>'+esc(s.title)+'</b><small>'+s.qs.length+' 题　·　约 '+s.min+' 分钟</small></span><em>'+count(i)+' / '+s.qs.length+'　›</em></button>'}).join('')+'</div>').join('')+'<footer>在「我的账号」开启跨设备同步。重要作答仍建议在「数据管理」备份。</footer>'
 }
 function resume(id){show(0,items.find(q=>q.id===id).i);$(id).scrollIntoView({block:'center'})}
@@ -153,7 +155,7 @@ try{let d=JSON.parse(await e.target.files[0].text())
 if(d.type==='review'){check(Object.hasOwn(db.books,d.id));let b=db.books[d.id],size=b.w.sections.flatMap(s=>s.qs).length
 for(let [k,r] of Object.entries(d.reviews)){check(/^Q\d{3,}$/.test(k)&&+k.slice(1)>0&&+k.slice(1)<=size&&typeof r.status==='string');r.original??=b.a[k]?.answer||''}
 if(!confirm('导入 '+d.id+' 的批改？同题旧批注将被替换。'))return
-Object.assign(b.r,d.reviews);db.id=d.id}
+delete b.report;Object.assign(b.r,d.reviews);db.id=d.id}
 else if(d.type==='week'){validate(d.week);if(db.books[d.week.id])return note('周编号已存在。请用新编号导入，原作答已保留。');db.id=d.week.id;db.books[db.id]=blank(d.week)}
 else if(d.type==='backup'){for(let [k,b] of Object.entries(d.db.books)){validate(b.w);check(k===b.w.id&&b.a&&b.r);Object.values(b.a).forEach(a=>check(a.answer==null||typeof a.answer==='string'))}check(Object.hasOwn(d.db.books,d.db.id));if(!confirm('恢复备份会覆盖同周的本地记录。继续吗？'))return;for(let b of Object.values(d.db.books))delete b.cloudBase;db={...d.db,syncUser:db.syncUser,books:{...db.books,...d.db.books}}}
 else return note('请选择作业、批改或完整备份 JSON。')
@@ -360,12 +362,113 @@ const cloud=(()=>{
 })()
 </script>
 
+<dialog id="desk" aria-labelledby="deskTitle">
+<div class="flex"><h2 id="deskTitle">提交与批改</h2><button class="push plain" onclick="document.getElementById('desk').close()">关闭 ✕</button></div>
+<p id="deskWeek"></p>
+<small>提交将保存本周题目、答案、把握程度和随题笔记的独立副本。允许提前交卷和重新提交。提交后在对话中告诉我周次即可。</small>
+<div class="tools"><button class="primary" id="sendWork">提交本周作业</button><button id="getHistory">刷新记录</button></div>
+<p role="status" id="deskState"></p><div id="attempts"></div>
+</dialog>
+<script>
+const desk=(()=>{
+ // Only a reviewed deployment URL may receive a Firebase ID token.
+ const endpoint=''
+ const dialog=$('desk'),send=$('sendWork'),refresh=$('getHistory'),msg=$('deskState'),attempts=$('attempts')
+ const validId=x=>typeof x==='string'&&/^\d{13}-[a-f0-9]{32}$/.test(x)
+ const reasons={owner:'当前账号没有交卷权限。',login:'登录已过期，请重新登录。',repository:'未能确认私有仓库，请检查授权。',firebase:'Firebase 验证服务不可用。',size:'作业过大，请先本地导出。',pending:'这份作业还没有批改。',write:'写入失败，请检查私有仓库权限。',duplicate:'此版本可能已提交，请刷新记录。',setup:'服务尚未配置完成。',format:'文件格式或版本不匹配。'}
+ let user=null,busy=false
+ function login(u){
+   if(user?.uid!==u?.uid){dialog.close();attempts.replaceChildren()}
+   user=u
+ }
+ async function call(route,data){
+   const who=user
+   if(!who||!endpoint)throw Error('请先登录并完成服务配置。')
+   const token=await who.getIdToken()
+   if(who!==user)throw Error('账号已变化。')
+   const result=await fetch(endpoint+route,{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',
+    headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(data),signal:AbortSignal.timeout(30000)})
+   const res=await result.json()
+   if(who!==user)throw Error('账号已变化。')
+   if(!result.ok)throw Error(reasons[res.error]||'连接失败，请稍后刷新记录。')
+   return res
+ }
+ function controls(){send.disabled=refresh.disabled=busy||!user||!endpoint}
+ async function work(fn){
+   if(busy)return
+   busy=true;controls();msg.textContent='正在连接…'
+   try{await fn()}catch(e){msg.textContent=(e.name==='Error'?e.message:'网络请求未完成。')+' 本机作答已保留，请先刷新记录再重试。'}
+   finally{busy=false;controls()}
+ }
+ function title(){ $('deskWeek').textContent=W.id+' · '+W.name+'　已答 '+count()+' / '+items.length }
+ async function history(){
+   const w=W.id
+   const {list}=await call('/history',{id:w})
+   if(W.id!==w)return
+   attempts.replaceChildren()
+   msg.textContent=list.length?'共 '+list.length+' 份提交，最新在前。':'本周还没有提交记录。'
+   for(const item of list){
+    if(!validId(item.id))continue
+    const row=document.createElement('div');row.className='paper flex'
+    const tag=document.createElement('span');tag.textContent=new Date(Number(item.id.slice(0,13))).toLocaleString()+' · '+item.id.slice(-6)
+    const b=document.createElement('button')
+    b.className='push';b.textContent=item.graded?'查看批改':'待批改';b.disabled=!item.graded
+    b.onclick=()=>work(async()=>{
+     const result=await call('/review',{id:w,submissionId:item.id})
+     if(w!==W.id||result.id!==w||result.submissionId!==item.id||result.type!=='review'||!result.reviews)throw Error(reasons.format)
+     const rows=Object.entries(result.reviews)
+     if(!rows.length||!rows.every(([id,r])=>items.some(q=>q.id===id)&&r&&['正确','可接受','存在偏差','错误','待讨论','未作答'].includes(r.status)&&['original','comment','reference'].every(k=>typeof r[k]==='string')))throw Error(reasons.format)
+     const preview=document.createElement('div');preview.className='review'
+     preview.textContent=(result.summary||'本次批改')+'\n共 '+rows.length+' 条批注。加载后替换本周当前批注，保留现有答案和历次线上记录。\n'
+     const apply=document.createElement('button');apply.textContent='加载到本周练习'
+     apply.onclick=()=>{
+       if(w!==W.id||busy)return
+       book.r=result.reviews;book.report={summary:String(result.summary||''),submissionId:item.id}
+       save();cloud.request();dialog.close();show();note('已加载批改，原答见各题下方。')
+     }
+     preview.append(apply)
+     for(const [id,r] of rows){
+      const line=document.createElement('p')
+      line.textContent=id+'　'+r.status+'\n原答　'+r.original+'\n'+r.comment+'\n参考　'+r.reference
+      preview.append(line)
+     }
+     attempts.replaceChildren(preview);msg.textContent=tag.textContent;dialog.scrollTop=0
+    })
+    row.append(tag,b);attempts.append(row)
+   }
+ }
+ send.onclick=()=>work(async()=>{
+  const w=W.id
+  if(!count()&&!items.some(q=>book.a[q.id]?.note||book.a[q.id]?.answer||book.a[q.id]?.conf))throw Error('本周还没有作答。')
+  if(db.syncUser!==user.uid||$('syncInfo').textContent!=='✓ 已同步')throw Error('请先在「我的账号」开启同步，处理冲突并等待已同步。')
+  const submissionId=Date.now()+'-'+crypto.randomUUID().replaceAll('-','')
+  const data={type:'submission',id:w,submissionId,week:W,confidence:['未标','确定','不太确定','猜测','不会'],answers:items.map(q=>{
+    const a=book.a[q.id]||{}
+    return {id:q.id,section:q.i+1,question:q.j+1,answer:a.answer||'',blanks:a.blanks||[],conf:a.conf||0,note:a.note||''}
+  })}
+  if(!confirm('提交 '+w+' 当前版本？已答 '+count()+' / '+items.length+' 题。随题笔记也会提交。')){msg.textContent='已取消。';return}
+  const result=await call('/submit',data)
+  if(result.submissionId!==submissionId)throw Error(reasons.format)
+  msg.textContent='已提交 '+w+' · '+submissionId.slice(-6)+'。请在对话中告诉我周次。'
+  attempts.replaceChildren()
+  try{await history();msg.textContent='已提交 '+w+' · '+submissionId.slice(-6)+'。请在对话中告诉我周次。'}catch{msg.textContent='提交成功，稍后请刷新记录。'}
+ })
+ refresh.onclick=()=>work(history)
+ function open(){
+  title();controls();dialog.showModal()
+  if(!endpoint){msg.textContent='在线提交尚未接通。当前可用「导出答案」交作业。';return}
+  if(!user){msg.textContent='请先在页面顶部使用 Google 登录。';return}
+  if(!busy){attempts.replaceChildren();work(history)}
+ }
+ return {login,open}
+})()
+</script>
 <script>
 (()=>{
  const el=id=>document.getElementById(id)
  const open=el('accountBtn'),panel=el('account'),info=el('authInfo'),action=el('authAction'),uid=el('userId'),copy=el('copyUid')
  let api,auth,loading=false,busy=false
- function render(user){cloud.login(auth,user);
+ function render(user){cloud.login(auth,user);desk.login(user);
   open.textContent=user?'我的账号':'Google 登录'
   info.textContent=user?'已登录 · '+(user.email||user.displayName||'Google 账号'):'请在电脑和平板选择同一个 Google 账号。'
   el('identity').hidden=!user
