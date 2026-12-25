@@ -17,8 +17,15 @@ article.inline{padding:13px 18px;margin:9px 0}
 .inline small{overflow-wrap:anywhere}
 .inline .previous{white-space:pre-wrap;overflow-wrap:anywhere;color:#93593e}
 @media(max-width:680px){article.inline{padding:12px}.inline .jp{font-size:18px}}
+#account{width:min(92vw,460px);border:1px solid var(--line);border-radius:14px;padding:22px;color:inherit;background:#fffefa;overflow-wrap:anywhere}
+#account::backdrop{background:#163c4280}
+#userId{font:15px monospace;flex:1 1 240px;min-width:0;padding:11px;border-radius:6px;border:1px solid #bccfc8;max-width:100%}
+#identity .flex{margin:6px 0}
+#accountBtn{font-size:14px;color:var(--teal)}
+@media(max-width:1000px){.bar{gap:6px;flex-wrap:wrap}nav{order:3;width:100%;justify-content:space-between}}
+@media(max-width:570px){.bar #save{order:4;width:100%;text-align:right}.bar #accountBtn{margin-left:auto;padding:6px}.bar .primary{font-size:13px;padding:6px}.bar .logo{font-size:16px;gap:5px}}
 </style>
-<header><div class=bar><div class=logo><i>潮</i>潮見通信</div><nav id=nav></nav><span class=push id=save></span><button class=primary onclick="downloadData('answers')">导出答案 ↓</button></div></header>
+<header><div class=bar><div class=logo><i>潮</i>潮見通信</div><nav id=nav></nav><span class=push id=save></span><button id="accountBtn">Google 登录</button><button class=primary onclick="downloadData('answers')">导出答案 ↓</button></div></header>
 <main id=app></main><input type=file accept=".json,application/json" id=file hidden><div hidden id=msg role=status></div>
 <template id=coast><svg viewBox="0 0 600 230" preserveAspectRatio="xMaxYMax meet" xmlns="http://www.w3.org/2000/svg">
 <defs><linearGradient id=f><stop stop-color="#e1eeea"/><stop offset="1" stop-color="#e1eeea" stop-opacity="0"/></linearGradient></defs>
@@ -177,4 +184,80 @@ async function loadWeeks(){
  }catch{note('暂时无法检查新作业，已保存的练习仍可使用。')}
 }
 loadWeeks()
-</script></html>
+</script><dialog id="account" aria-labelledby="acctTitle">
+<div class="flex"><h2 id="acctTitle">练习账号</h2><button class="push plain" onclick="document.getElementById('account').close()">关闭 ✕</button></div>
+<p id="authInfo" role="status">正在准备 Google 登录…</p>
+<div id="identity" hidden>
+<label for="userId">Firebase UID</label>
+<div class="flex"><input id="userId" readonly onclick="this.select()"><button id="copyUid">复制 UID</button></div>
+<small>这是当前账号在潮見通信中的用户编号。</small>
+</div>
+<p><button id="authAction" class="primary" disabled>使用 Google 登录</button></p>
+<small>当前进度仅保存在此浏览器。登录和退出都不会上传或清除本机答案。请在个人设备上使用。</small>
+</dialog>
+<script>
+(()=>{
+ const el=id=>document.getElementById(id)
+ const open=el('accountBtn'),panel=el('account'),info=el('authInfo'),action=el('authAction'),uid=el('userId'),copy=el('copyUid')
+ let api,auth,loading=false,busy=false
+ function render(user){
+  open.textContent=user?'我的账号':'Google 登录'
+  info.textContent=user?'已登录 · '+(user.email||user.displayName||'Google 账号'):'请在电脑和平板选择同一个 Google 账号。'
+  el('identity').hidden=!user
+  uid.value=user?.uid||''
+  copy.textContent='复制 UID'
+  action.textContent=user?'退出登录':'使用 Google 登录'
+  action.disabled=busy
+ }
+ async function init(){
+  if(loading||auth)return
+  loading=true;action.disabled=true;info.textContent='正在连接 Firebase…'
+  try{
+   const root='https://www.gstatic.com/firebasejs/13.5.1/'
+   const [core,sdk]=await Promise.all([import(root+'firebase-app.js'),import(root+'firebase-auth.js')])
+   api=sdk
+   auth=api.getAuth(core.initializeApp({
+    projectId:'shiomi-japanese',authDomain:'shiomi-japanese.firebaseapp.com',
+    apiKey:'AIzaSyBxWHrQ0JO8lITzw7V_fWF16umywvVcebc',appId:'1:75316564657:web:fe289ab926c21765cd4890'
+   }))
+   api.onAuthStateChanged(auth,render)
+  }catch{
+   auth=null
+   action.textContent='重试连接';action.disabled=false
+   info.textContent='无法载入登录组件。请检查网络后重试，仍可在本机练习。'
+  }finally{loading=false}
+ }
+ open.onclick=()=>{panel.showModal();init()}
+ action.onclick=async()=>{
+  if(!auth)return init()
+  if(busy)return
+  busy=true;action.disabled=true
+  try{
+   if(auth.currentUser)await api.signOut(auth)
+   else{
+    const provider=new api.GoogleAuthProvider()
+    provider.setCustomParameters({prompt:'select_account'})
+    info.textContent='请在 Google 窗口中选择账号。'
+    await api.signInWithPopup(auth,provider)
+   }
+   render(auth.currentUser)
+  }catch(e){
+   render(auth.currentUser)
+   info.textContent=({
+    'auth/popup-blocked':'弹窗被拦截。请允许此网站弹出窗口后重试。',
+    'auth/popup-closed-by-user':'登录窗口已关闭，可以重新登录。',
+    'auth/unauthorized-domain':'请在 Firebase 的授权网域中添加当前网站域名。',
+    'auth/operation-not-allowed':'请在 Firebase Authentication 中启用 Google 登录。',
+    'auth/network-request-failed':'网络连接失败，请检查能否访问 Google 登录服务。'
+   })[e.code]||'操作未完成，请重试。'+(e.code||'')
+  }finally{busy=false;action.disabled=false}
+ }
+ copy.onclick=async()=>{
+  if(!uid.value)return
+  try{await navigator.clipboard.writeText(uid.value);copy.textContent='已复制'}
+  catch{uid.focus();uid.select();info.textContent='已选中 UID，请手动复制。'}
+ }
+ init()
+})()
+</script>
+</html>
