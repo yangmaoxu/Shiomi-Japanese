@@ -372,7 +372,7 @@ const cloud=(()=>{
 <script>
 const desk=(()=>{
  // Only a reviewed deployment URL may receive a Firebase ID token.
- const endpoint=''
+ const endpoint='https://shiomi-japanese.yangmaoxu4475.workers.dev'
  const dialog=$('desk'),send=$('sendWork'),refresh=$('getHistory'),msg=$('deskState'),attempts=$('attempts')
  const validId=x=>typeof x==='string'&&/^\d{13}-[a-f0-9]{32}$/.test(x)
  const reasons={owner:'当前账号没有交卷权限。',login:'登录已过期，请重新登录。',repository:'未能确认私有仓库，请检查授权。',firebase:'Firebase 验证服务不可用。',size:'作业过大，请先本地导出。',pending:'这份作业还没有批改。',write:'写入失败，请检查私有仓库权限。',duplicate:'此版本可能已提交，请刷新记录。',setup:'服务尚未配置完成。',format:'文件格式或版本不匹配。'}
